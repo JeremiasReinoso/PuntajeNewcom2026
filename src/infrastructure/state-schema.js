@@ -255,20 +255,8 @@
     normalizedCategories.forEach(function (category) {
       const f = category.zoneTournament;
       if (tournament.isSingleZoneFormat(category) || !f.qualified.length) return;
-      const catMatches = matchResults.filter(function (match) { return match.categoryId === category.id && !match.archived; });
       f.qualified.forEach(function (q) {
-        const team = teams.filter(function (t) { return t.id === q.teamId; })[0];
-        const generalMatches = catMatches.filter(function (match) {
-          if (match.stage !== STAGES.GENERAL) return false;
-          if (match.winnerId !== q.teamId && match.loserId !== q.teamId) return false;
-          if (match.matchType === constants.MATCH_TYPES.INTERZONAL) return true;
-          return !q.sourceZoneId || !match.zoneId || match.zoneId === q.sourceZoneId;
-        });
-        if (generalMatches.length > 0 && team) {
-          q.carriedStats = standings.toCarriedStats(standings.computeStandings([team], generalMatches, { scoreStage: STAGES.GENERAL })[0]);
-        } else if (!q.carriedStats) {
-          q.carriedStats = standings.emptyCarriedStats();
-        }
+        q.carriedStats = standings.emptyCarriedStats();
       });
     });
 

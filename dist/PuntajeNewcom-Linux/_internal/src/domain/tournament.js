@@ -378,59 +378,25 @@
     return (flow(category).tieBreaks || []).filter(function (item) { return item.scope === scope; });
   }
 
-  function isFinalAccumulatedScope(category, stage, zoneId) {
-    if (!category || isSingleZoneFormat(category)) return false;
-    const effectiveStage = stage || (zoneId ? stageForZone(category, zoneId) : undefined);
-    if (effectiveStage !== STAGES.ZONE_FINAL) return false;
-    if (!zoneId) return secondStageZones(category).length > 0;
-    return isSecondStageZone(category, zoneId);
+  /**
+   * Las zonas de Segunda Fase (Ronda Campeonato, Ronda Estímulo, Triangulares y Zona final)
+   * inician siempre desde cero: los puntajes y estadísticas de las zonas iniciales permanecen en Fase 1.
+   */
+  function isFinalAccumulatedScope() {
+    return false;
   }
 
-  function teamGeneralMatches(ctx, teamId, sourceZoneId) {
-    return liveMatches(ctx.matches).filter(function (match) {
-      if (match.stage !== STAGES.GENERAL) return false;
-      if (match.winnerId !== teamId && match.loserId !== teamId) return false;
-      if (match.matchType === MATCH_TYPES.INTERZONAL) return true;
-      return !sourceZoneId || !match.zoneId || match.zoneId === sourceZoneId;
-    });
+  /** Las estadísticas de Fase 1 no se arrastran a la Segunda Fase. */
+  function qualifiedBaselineMap() {
+    return {};
   }
 
-  function qualifiedTeamBaseline(ctx, qualifiedEntry) {
-    if (!ctx || !qualifiedEntry || !qualifiedEntry.teamId) return standings.emptyCarriedStats();
-    const team = ctx.teams.filter(function (t) { return t.id === qualifiedEntry.teamId; })[0];
-    const generalMatches = teamGeneralMatches(ctx, qualifiedEntry.teamId, qualifiedEntry.sourceZoneId);
-    if (generalMatches.length > 0 && team) {
-      return standings.toCarriedStats(standings.computeStandings([team], generalMatches, { scoreStage: STAGES.GENERAL })[0]);
-    }
-    if (qualifiedEntry.carriedStats) {
-      return standings.normalizeCarriedStats(qualifiedEntry.carriedStats);
-    }
-    return standings.emptyCarriedStats();
-  }
-
-  /** Mapa de estadísticas acumuladas transferidas desde la fase clasificatoria por `teamId`. */
-  function qualifiedBaselineMap(ctx) {
-    const map = {};
-    if (!ctx || !ctx.category || isSingleZoneFormat(ctx.category)) return map;
-    const f = flow(ctx.category);
-    (f.qualified || []).forEach(function (q) {
-      if (q && q.teamId) map[q.teamId] = qualifiedTeamBaseline(ctx, q);
-    });
-    return map;
-  }
-
-  /** Recalcula y sincroniza `carriedStats` en `category.zoneTournament.qualified`. MUTA `category`. */
+  /** Mantiene en cero `carriedStats` porque la Segunda Fase no arrastra estadísticas de Fase 1. MUTA `category`. */
   function syncCarriedStats(ctx) {
     const f = flow(ctx && ctx.category);
     if (!ctx || !ctx.category || isSingleZoneFormat(ctx.category) || !Array.isArray(f.qualified) || !f.qualified.length) return;
     f.qualified.forEach(function (q) {
-      const team = ctx.teams.filter(function (t) { return t.id === q.teamId; })[0];
-      if (!team) {
-        q.carriedStats = standings.emptyCarriedStats();
-        return;
-      }
-      const generalMatches = teamGeneralMatches(ctx, q.teamId, q.sourceZoneId);
-      q.carriedStats = standings.toCarriedStats(standings.computeStandings([team], generalMatches, { scoreStage: STAGES.GENERAL })[0]);
+      q.carriedStats = standings.emptyCarriedStats();
     });
   }
 
@@ -571,13 +537,12 @@
     zones.forEach(function (zq) {
       const code = zq.zone.code || zq.zone.name.slice(-1).toUpperCase();
       zq.qualifierIds.forEach(function (teamId, index) {
-        const row = zq.ranking.rows[index];
         qualifiers.push({
           teamId,
           sourceZoneId: zq.zone.id,
           sourceCode: code,
           position: index + 1,
-          carriedStats: standings.toCarriedStats(row)
+          carriedStats: standings.emptyCarriedStats()
         });
       });
     });

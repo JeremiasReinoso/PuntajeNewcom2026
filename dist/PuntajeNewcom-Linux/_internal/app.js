@@ -179,21 +179,12 @@
       setRatio:computeSetRatio(setWins,setLosses),ptosRatio:computePointsRatio(pointsFor,pointsAgainst)
     };
   }
-  function teamGeneralMatchesList(categoryId,teamId,sourceZoneId,sourceMatches){
-    return(sourceMatches||state.matchResults).filter(function(r){
-      if(!r||r.archived||r.categoryId!==categoryId||r.stage!==STAGES.GENERAL)return false;
-      if(r.winnerId!==teamId&&r.loserId!==teamId)return false;
-      if(r.matchType===MATCH_TYPES.INTERZONAL)return true;
-      return!sourceZoneId||!r.zoneId||r.zoneId===sourceZoneId;
-    });
-  }
-  function syncCategoryCarriedStats(c,sourceMatches){
+  function syncCategoryCarriedStats(c){
     if(!c||isSingleZoneCategory(c))return;
     var f=c.zoneTournament;
     if(!f||!Array.isArray(f.qualified)||!f.qualified.length)return;
     f.qualified.forEach(function(q){
-      var generalMatches=teamGeneralMatchesList(c.id,q.teamId,q.sourceZoneId,sourceMatches);
-      q.carriedStats=toCarriedStats(computeTeamStatsFromMatches(q.teamId,generalMatches,null));
+      q.carriedStats=emptyCarriedStats();
     });
   }
   function defaultInterzonals(){return[{slot:1,teamCId:null,teamDId:null},{slot:2,teamCId:null,teamDId:null},{slot:3,teamCId:null,teamDId:null}];}
@@ -326,10 +317,7 @@
         });
         if(f.qualified.length){
           f.qualified.forEach(function(q){
-            var generalMatches=teamGeneralMatchesList(c.id,q.teamId,q.sourceZoneId,matchResults);
-            if(generalMatches.length>0||!q.carriedStats){
-              q.carriedStats=toCarriedStats(computeTeamStatsFromMatches(q.teamId,generalMatches,null));
-            }
+            q.carriedStats=emptyCarriedStats();
           });
         }
       }
@@ -627,30 +615,8 @@
   }
   function teamZone(c,teamId){return qualifyingZonesOf(c).filter(function(z){return z.teamIds.indexOf(teamId)>=0;})[0]||null;}
   function currentZoneId(c){var f=zoneFlow(c);return c.currentStage===STAGES.ZONE_FINAL?f.secondStageZoneId:null;}
-  function isFinalAccumulatedScope(c,stage,zoneId){
-    if(!c||isSingleZoneCategory(c))return false;
-    var effectiveStage=stage||(zoneId?stageForZone(c,zoneId):undefined);
-    if(effectiveStage!==STAGES.ZONE_FINAL)return false;
-    if(!zoneId)return secondStageZonesOf(c).length>0;
-    return secondStageZonesOf(c).some(function(z){return z.id===zoneId;});
-  }
-  function qualifiedBaselineMap(c){
-    var map={};
-    if(!c||isSingleZoneCategory(c))return map;
-    var f=zoneFlow(c);
-    (f.qualified||[]).forEach(function(q){
-      if(!q||!q.teamId)return;
-      var generalMatches=teamGeneralMatchesList(c.id,q.teamId,q.sourceZoneId,state.matchResults);
-      if(generalMatches.length>0){
-        map[q.teamId]=toCarriedStats(computeTeamStatsFromMatches(q.teamId,generalMatches,null));
-      }else if(q.carriedStats){
-        map[q.teamId]=normalizeCarriedStats(q.carriedStats);
-      }else{
-        map[q.teamId]=emptyCarriedStats();
-      }
-    });
-    return map;
-  }
+  function isFinalAccumulatedScope(){return false;}
+  function qualifiedBaselineMap(){return{};}
 
   // Interzonal C-D (+50)
   function interzonalZones(c){
@@ -1058,7 +1024,7 @@
     var evalQual=evaluateZoneQualification(c);
     if(!evalQual.ready)throw Error(evalQual.warnings.join(' '));
     var qualified=evalQual.qualifiers.map(function(q){
-      var entry={teamId:q.teamId,sourceZoneId:q.sourceZoneId,position:q.position,carriedStats:toCarriedStats(q.row)};
+      var entry={teamId:q.teamId,sourceZoneId:q.sourceZoneId,position:q.position,carriedStats:emptyCarriedStats()};
       if(q.sourceCode)entry.sourceCode=q.sourceCode;
       return entry;
     });
@@ -1804,7 +1770,7 @@
     var headerEyebrow=isTorneo50(c)?'PASO 1 · CATEGORÍA +50 (14 EQUIPOS · VIERNES)':(isTorneo60(c)?'PASO 1 · CATEGORÍA +60 (18 EQUIPOS · DÍAS 1 Y 2)':'PASO 1 · ZONAS CLASIFICATORIAS Y ZONA FINAL');
     var headerDesc=isTorneo50(c)?'Zona A (4), Zona B (4), Zona C (3 + Interzonal) y Zona D (3 + Interzonal). Todos juegan 3 partidos en la Fase 1.':(isTorneo60(c)?'3 zonas de 6 equipos (Zonas A, B y C) todos contra todos (5 partidos por equipo).':'Cada zona clasificatoria se juega todos contra todos.');
     var confirmBtnLabel=isTorneo50(c)?'Cerrar Fase 1 y armar Zonas 1, 2 y 3 →':(isTorneo60(c)?'Cerrar Fase 1 y armar Zonas 1 a 6 →':'Cerrar zonas y clasificar Top 2 →');
-    var confirmDesc=isTorneo50(c)?'1° y 2° pasan a Ronda Campeonato (Zonas 1 y 2); 3° y 4° pasan a Ronda Estímulo (Zona 3), conservando estadísticas de Fase 1.':(isTorneo60(c)?'1° y 2° pasan a Campeonato (Zonas 1 y 2); 3° a Zona 3, 4° a Zona 4, 5° a Zona 5 y 6° a Zona 6, conservando estadísticas.':'Pasan automáticamente los 2 mejores equipos de cada zona clasificatoria a una única Zona final todos contra todos.');
+    var confirmDesc=isTorneo50(c)?'1° y 2° pasan a Ronda Campeonato (Zonas 1 y 2); 3° y 4° pasan a Ronda Estímulo (Zona 3). Las nuevas zonas inician desde cero y los puntajes de Fase 1 quedan en sus zonas iniciales.':(isTorneo60(c)?'1° y 2° pasan a Campeonato (Zonas 1 y 2); 3° a Zona 3, 4° a Zona 4, 5° a Zona 5 y 6° a Zona 6. Las nuevas zonas inician desde cero y los puntajes de Fase 1 quedan en sus zonas iniciales.':'Pasan automáticamente los 2 mejores equipos de cada zona clasificatoria a una única Zona final todos contra todos, iniciando desde cero (los puntajes previos quedan en las zonas iniciales).');
     return'<section class="card zone-creator-bar">'+
         '<div class="toolbar">'+
           '<div><p class="eyebrow">'+headerEyebrow+'</p><h2>Zonas y Equipos</h2><p class="desc">'+headerDesc+'</p></div>'+
@@ -1812,7 +1778,7 @@
         '</div>'+
       '</section>'+
       (c.currentStage!==STAGES.GENERAL&&secondZones.length?
-        '<section class="card playoff-board" style="margin-bottom:16px"><p class="eyebrow">SEGUNDA FASE ACTIVA</p><h2>Zonas de Segunda Fase</h2><p class="desc" style="margin-bottom:12px">Equipos clasificados desde la Fase de Grupos con arrastre de puntos y tantos.</p><div class="playoff-grid">'+preview+'</div></section>'+
+        '<section class="card playoff-board" style="margin-bottom:16px"><p class="eyebrow">SEGUNDA FASE ACTIVA</p><h2>Zonas de Segunda Fase</h2><p class="desc" style="margin-bottom:12px">Equipos distribuidos desde la Fase de Grupos. Las zonas de Segunda Fase inician en cero (los puntajes iniciales se conservan en Fase 1).</p><div class="playoff-grid">'+preview+'</div></section>'+
         '<div class="zone-grid" style="margin-bottom:20px">'+secondZones.map(function(z){return zoneCard(c,z);}).join('')+'</div>'
       :'')+
       (qualZones.length?
@@ -2228,7 +2194,7 @@
         return'<div class="playoff-team"><strong>'+esc(item.team.name)+'</strong><span>'+esc(item.zone.name+' · '+item.position+'°')+'</span></div>';
       }).join('')+'</div></div>';
     }).join('');
-    modal.innerHTML='<div class="modal-box" style="width:min(560px,100%);max-height:85vh;overflow-y:auto"><h2>Confirmar cierre de Fase 1</h2><p class="modal-warning">Se generarán las zonas de Segunda Fase conservando puntos y estadísticas acumuladas:</p>'+previewHtml+'<div class="modal-actions"><button type="button" class="cancel" data-action="close">Cancelar</button><button type="button" class="primary" data-action="confirm-zones">Confirmar y pasar a Segunda Fase</button></div></div>';
+    modal.innerHTML='<div class="modal-box" style="width:min(560px,100%);max-height:85vh;overflow-y:auto"><h2>Confirmar cierre de Fase 1</h2><p class="modal-warning">Se generarán las zonas de Segunda Fase iniciando en cero (los puntos y estadísticas de las zonas iniciales quedan en Fase 1):</p>'+previewHtml+'<div class="modal-actions"><button type="button" class="cancel" data-action="close">Cancelar</button><button type="button" class="primary" data-action="confirm-zones">Confirmar y pasar a Segunda Fase</button></div></div>';
   }
   function closeModal(){modal.hidden=true;modal.innerHTML='';}
 

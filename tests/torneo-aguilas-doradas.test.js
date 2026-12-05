@@ -72,7 +72,7 @@ function playRoundRobinOrdered(service, orderedTeams, zoneId) {
 }
 
 describe('5° Torneo Nacional «Águilas Doradas» — +50, +60 y +68', () => {
-  it('Categoría +50 (14 equipos): Zonas A-D, reglas estrictas del Selector Interzonal C-D, Ronda Campeonato/Estímulo con arrastre y Cruces Día 3', () => {
+  it('Categoría +50 (14 equipos): Zonas A-D, reglas estrictas del Selector Interzonal C-D, Ronda Campeonato/Estímulo sin arrastre y Cruces Día 3', () => {
     const { service, storage } = makeService();
     const cat = service.createCategory('Categoría +50', 'torneo_50');
     assert.equal(cat.format, 'torneo_50');
@@ -162,14 +162,38 @@ describe('5° Torneo Nacional «Águilas Doradas» — +50, +60 y +68', () => {
     // Z3: 3°ZA, 4°ZA, 3°ZB, 4°ZB, 3°ZC, 3°ZD
     assert.deepEqual(z3.teamIds, [a[2].id, a[3].id, b[2].id, b[3].id, c[2].id, d[2].id]);
 
-    // Verificar arrastre de estadísticas desde Fase 1 hacia Zona 1
-    const z1Before = service.standings(cat.id, 'ZONE_FINAL', z1.id);
-    assert.equal(z1Before.find((r) => r.team.id === a[0].id).classificationPoints, 9);
-    assert.equal(z1Before.find((r) => r.team.id === a[0].id).resultCount, 3);
+    // Verificar que Zona 1, Zona 2 y Zona 3 inician desde cero (sin arrastre de Fase 1)
+    [z1, z2, z3].forEach((zone) => {
+      const rows = service.standings(cat.id, 'ZONE_FINAL', zone.id);
+      rows.forEach((r) => {
+        assert.equal(r.classificationPoints, 0);
+        assert.equal(r.resultCount, 0);
+        assert.equal(r.wins, 0);
+        assert.equal(r.losses, 0);
+        assert.equal(r.setWins, 0);
+        assert.equal(r.setLosses, 0);
+        assert.equal(r.pointsFor, 0);
+        assert.equal(r.pointsAgainst, 0);
+        assert.equal(r.difference, 0);
+      });
+    });
+
+    // Verificar que los puntajes y estadísticas de las zonas iniciales se quedan en Fase 1
+    const zARowsAfter = service.standings(cat.id, 'GENERAL', zA.id);
+    assert.equal(zARowsAfter.find((r) => r.team.id === a[0].id).classificationPoints, 9);
+    assert.equal(zARowsAfter.find((r) => r.team.id === a[0].id).resultCount, 3);
+    const zCRowsAfter = service.standings(cat.id, 'GENERAL', zC.id);
+    assert.equal(zCRowsAfter.find((r) => r.team.id === c[0].id).classificationPoints, 9);
+    assert.equal(zCRowsAfter.find((r) => r.team.id === c[0].id).resultCount, 3);
 
     // Completar Zona 1 y Zona 2 (mientras Zona 3 todavía NO empezó)
     playRoundRobinOrdered(service, [a[0], b[0], c[1], d[1]], z1.id);
     playRoundRobinOrdered(service, [c[0], d[0], a[1], b[1]], z2.id);
+
+    // Verificar que Z1 y Z2 solo suman sus 3 partidos propios
+    const z1After = service.standings(cat.id, 'ZONE_FINAL', z1.id);
+    assert.equal(z1After[0].classificationPoints, 9);
+    assert.equal(z1After[0].resultCount, 3);
 
     const poBeforeZ3 = service.playoffs(cat.id);
     assert.equal(poBeforeZ3.unlocked, true, 'Cruces Día 3 deben habilitarse al terminar Z1 y Z2 aunque Z3 siga en curso');
@@ -201,8 +225,11 @@ describe('5° Torneo Nacional «Águilas Doradas» — +50, +60 y +68', () => {
     service.createPlayoffMatchFromSets('final', finalSlot.teamA.id, 2, 0, SETS['2-0']);
     service.createPlayoffMatchFromSets('third-place', thirdSlot.teamB.id, 2, 0, SETS['2-0']);
 
-    // Completar Zona 3 (Ronda Estímulo: 6 equipos = 15 partidos)
+    // Completar Zona 3 (Ronda Estímulo: 6 equipos = 15 partidos, 5 por equipo sin arrastre)
     playRoundRobinOrdered(service, [a[2], a[3], b[2], b[3], c[2], d[2]], z3.id);
+    const z3After = service.standings(cat.id, 'ZONE_FINAL', z3.id);
+    assert.deepEqual(z3After.map((r) => r.resultCount), [5, 5, 5, 5, 5, 5]);
+    assert.equal(z3After[0].classificationPoints, 15);
 
     const finalTable = service.finalStandings(cat.id);
     assert.equal(finalTable.length, 14);
@@ -221,7 +248,7 @@ describe('5° Torneo Nacional «Águilas Doradas» — +50, +60 y +68', () => {
     assert.equal(reloaded.interzonalStatus(cat.id).playedCount, 3);
   });
 
-  it('Categoría +60 (18 equipos): 3 zonas de 6, cierre hacia Triangulares Zonas 1-6 con arrastre y Cruces Finales Día 3', () => {
+  it('Categoría +60 (18 equipos): 3 zonas de 6, cierre hacia Triangulares Zonas 1-6 sin arrastre y Cruces Finales Día 3', () => {
     const { service } = makeService();
     const cat = service.createCategory('Categoría +60', 'torneo_60');
     const [zA, zB, zC] = cat.zoneTournament.zones;
@@ -248,15 +275,28 @@ describe('5° Torneo Nacional «Águilas Doradas» — +50, +60 y +68', () => {
     assert.deepEqual(zByCode('5').teamIds, [a[4].id, b[4].id, c[4].id]); // 5°s -> 13°..15°
     assert.deepEqual(zByCode('6').teamIds, [a[5].id, b[5].id, c[5].id]); // 6°s -> 16°..18°
 
-    // A1 llevó sus 5 victorias (15 pts) a Zona 1
-    const z1Init = service.standings(cat.id, 'ZONE_FINAL', zByCode('1').id);
-    assert.equal(z1Init.find((r) => r.team.id === a[0].id).classificationPoints, 15);
+    // Las Zonas 1 a 6 inician desde cero (sin arrastrar puntos de Zonas A, B y C)
+    [1, 2, 3, 4, 5, 6].forEach((num) => {
+      const zRows = service.standings(cat.id, 'ZONE_FINAL', zByCode(String(num)).id);
+      zRows.forEach((r) => {
+        assert.equal(r.classificationPoints, 0);
+        assert.equal(r.resultCount, 0);
+        assert.equal(r.pointsFor, 0);
+        assert.equal(r.pointsAgainst, 0);
+      });
+    });
+    // Zona A conserva sus 5 victorias (15 pts) intactas en Fase 1
+    const zAStill = service.standings(cat.id, 'GENERAL', zA.id);
+    assert.equal(zAStill.find((r) => r.team.id === a[0].id).classificationPoints, 15);
+    assert.equal(zAStill.find((r) => r.team.id === a[0].id).resultCount, 5);
 
     // Completar todos los triangulares
     [1, 2, 3, 4, 5, 6].forEach((num) => {
       const z = zByCode(String(num));
       const tList = z.teamIds.map((id) => service.teamById(id));
       playRoundRobinOrdered(service, tList, z.id);
+      const afterRows = service.standings(cat.id, 'ZONE_FINAL', z.id);
+      assert.deepEqual(afterRows.map((r) => r.resultCount), [2, 2, 2]);
     });
 
     const po = service.playoffs(cat.id);
@@ -408,5 +448,49 @@ describe('5° Torneo Nacional «Águilas Doradas» — +50, +60 y +68', () => {
     assert.match(appNode.innerHTML, /<td rowspan="2" class="match-p-cell"><strong>2<\/strong><\/td>/);
     assert.match(appNode.innerHTML, /Interzonal C-D/);
     assert.doesNotMatch(appNode.innerHTML, /ACCIONES|>Editar<|>Deshacer</);
+
+    // Completar Fase 1 de +50 en app.js y verificar que Zona 1, Zona 2 y Zona 3 inician en cero
+    api.addInterzonalMatchFromSets(2, c[1].id, 2, 0, SETS['2-0']);
+    api.addInterzonalMatchFromSets(3, c[2].id, 2, 0, SETS['2-0']);
+    for (let i = 0; i < a.length; i += 1) {
+      for (let j = i + 1; j < a.length; j += 1) {
+        if (i === 0 && j === 1) continue;
+        api.addMatchFromSets(a[i].id, 2, a[j].id, 0, SETS['2-0'], zA.id);
+      }
+    }
+    for (let i = 0; i < b.length; i += 1) {
+      for (let j = i + 1; j < b.length; j += 1) {
+        api.addMatchFromSets(b[i].id, 2, b[j].id, 0, SETS['2-0'], zB.id);
+      }
+    }
+    for (let i = 0; i < c.length; i += 1) {
+      for (let j = i + 1; j < c.length; j += 1) {
+        api.addMatchFromSets(c[i].id, 2, c[j].id, 0, SETS['2-0'], zC.id);
+      }
+    }
+    for (let i = 0; i < d.length; i += 1) {
+      for (let j = i + 1; j < d.length; j += 1) {
+        api.addMatchFromSets(d[i].id, 2, d[j].id, 0, SETS['2-0'], zD.id);
+      }
+    }
+    api.confirmZones();
+    const cat50Updated = api.getState().categories.find((cat) => cat.id === cat50.id);
+    const z1App = cat50Updated.zoneTournament.zones.find((z) => z.code === '1');
+    const z2App = cat50Updated.zoneTournament.zones.find((z) => z.code === '2');
+    const z3App = cat50Updated.zoneTournament.zones.find((z) => z.code === '3');
+    [z1App, z2App, z3App].forEach((z) => {
+      const rows = api.calculateStandings(cat50.id, 'ZONE_FINAL', z.id);
+      rows.forEach((r) => {
+        assert.equal(r.classificationPoints, 0);
+        assert.equal(r.resultCount, 0);
+        assert.equal(r.pointsFor, 0);
+        assert.equal(r.pointsAgainst, 0);
+      });
+    });
+    const zAAppRows = api.calculateStandings(cat50.id, 'GENERAL', zA.id);
+    assert.equal(zAAppRows.find((r) => r.team.id === a[0].id).classificationPoints, 9);
+    assert.equal(zAAppRows.find((r) => r.team.id === a[0].id).resultCount, 3);
+    handlers.views.zones();
+    assert.match(appNode.innerHTML, /inician en cero/);
   });
 });

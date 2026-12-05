@@ -561,8 +561,8 @@
     // -------------------------------------------------------------------------
 
     /**
-     * Cierra la primera etapa y crea las zonas de Segunda Fase (+40: Zona final; +50: Zonas 1-3; +60: Zonas 1-6),
-     * transfiriendo las estadísticas acumuladas de la fase de grupos sin duplicar partidos.
+     * Cierra la primera etapa y crea las zonas de Segunda Fase (+40: Zona final; +50: Zonas 1-3; +60: Zonas 1-6).
+     * Los puntajes y estadísticas de la fase de grupos permanecen en sus zonas iniciales (la Segunda Fase inicia desde cero).
      */
     function confirmZones() {
       const category = requireCategory();
@@ -592,7 +592,7 @@
             sourceZoneId: q.sourceZoneId,
             sourceCode: q.sourceCode,
             position: q.position,
-            carriedStats: standingsLib.toCarriedStats(q.carriedStats)
+            carriedStats: standingsLib.emptyCarriedStats()
           };
         });
         f.secondStageZoneId = createdZones[0] ? createdZones[0].id : null;
@@ -660,7 +660,7 @@
             sourceZoneId: q.sourceZoneId,
             sourceCode: q.sourceCode,
             position: q.position,
-            carriedStats: standingsLib.toCarriedStats(q.carriedStats)
+            carriedStats: standingsLib.emptyCarriedStats()
           };
         });
         f.qualificationUpdatedAt = now();

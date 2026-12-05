@@ -320,10 +320,17 @@ describe('Distribución Ejecutable PuntajeNewcom para Kali Linux (x86_64)', () =
 
       const finalTable = api.calculateStandings(cat50.id, 'ZONE_FINAL', finalZoneId);
       const aguilasFinal = finalTable.find((r) => r.team.id === aguilas.id);
-      assert.equal(aguilasFinal.classificationPoints, 9);
-      assert.equal(aguilasFinal.pointsFor, 101);
-      assert.equal(aguilasFinal.pointsAgainst, 77);
-      assert.equal(aguilasFinal.difference, 24);
+      assert.equal(aguilasFinal.classificationPoints, 3);
+      assert.equal(aguilasFinal.pointsFor, 30);
+      assert.equal(aguilasFinal.pointsAgainst, 23);
+      assert.equal(aguilasFinal.difference, 7);
+
+      const zoneAAfter = api.calculateStandings(cat50.id, 'GENERAL', zA.id);
+      const aguilasZA = zoneAAfter.find((r) => r.team.id === aguilas.id);
+      assert.equal(aguilasZA.classificationPoints, 6);
+      assert.equal(aguilasZA.pointsFor, 71);
+      assert.equal(aguilasZA.pointsAgainst, 54);
+      assert.equal(aguilasZA.difference, 17);
 
       // 7. Crear Categoría de Zona Única (+60 Todos contra todos)
       const cat60 = api.createCategory('Categoría +60', 'todos_contra_todos');
@@ -381,10 +388,10 @@ describe('Distribución Ejecutable PuntajeNewcom para Kali Linux (x86_64)', () =
       const finalZoneId = cat50.zoneTournament.secondStageZoneId;
       const finalRows = api.calculateStandings(cat50.id, 'ZONE_FINAL', finalZoneId);
       const aguilasRow = finalRows.find((r) => r.team.name === 'Águilas Doradas');
-      assert.equal(aguilasRow.classificationPoints, 9);
-      assert.equal(aguilasRow.pointsFor, 101);
-      assert.equal(aguilasRow.pointsAgainst, 77);
-      assert.equal(aguilasRow.difference, 24);
+      assert.equal(aguilasRow.classificationPoints, 3);
+      assert.equal(aguilasRow.pointsFor, 30);
+      assert.equal(aguilasRow.pointsAgainst, 23);
+      assert.equal(aguilasRow.difference, 7);
 
       // Cargar un partido adicional en la categoría activa (+60) y simular cierre accidental inmediato (SIGKILL)
       const cat60 = st.categories.find((c) => c.name === 'Categoría +60');
