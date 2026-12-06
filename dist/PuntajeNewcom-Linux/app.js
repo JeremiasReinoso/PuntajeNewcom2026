@@ -1048,6 +1048,53 @@
     saveState();
     return qualified;
   }
+  function zoneDriftInfo(c){
+    var f=zoneFlow(c);
+    if(!c||isSingleZoneCategory(c)||c.currentStage===STAGES.GENERAL||!Array.isArray(f.qualified)||!f.qualified.length){
+      return{applicable:false,changed:false,ready:true,warnings:[]};
+    }
+    var evalQual=evaluateZoneQualification(c);
+    if(!evalQual.ready)return{applicable:true,changed:false,ready:false,warnings:evalQual.warnings};
+    var byKey={};
+    f.qualified.forEach(function(q){byKey[q.sourceZoneId+':'+q.position]=q.teamId;});
+    var changed=evalQual.qualifiers.some(function(q){return byKey[q.sourceZoneId+':'+q.position]!==q.teamId;});
+    return{applicable:true,changed:changed,ready:true,warnings:[],evalQual:evalQual};
+  }
+  function reconcileZones(){
+    var c=category(),f=zoneFlow(c);
+    var drift=zoneDriftInfo(c);
+    if(!drift.applicable)throw Error('Esta categoría no tiene Segunda Fase para actualizar.');
+    if(!drift.ready)throw Error(drift.warnings.join(' '));
+    if(!drift.changed)throw Error('Las zonas de Segunda Fase ya coinciden con Fase 1.');
+    var secondZones=secondStageZonesOf(c);
+    var byCode={};
+    drift.evalQual.secondStageAllocations.forEach(function(spec){byCode[spec.code]=spec.items.map(function(i){return i.teamId;});});
+    var nextIds=drift.evalQual.qualifiers.map(function(q){return q.teamId;});
+    secondZones.forEach(function(z){
+      z.teamIds=(z.code&&byCode[z.code])?byCode[z.code].slice():nextIds.slice();
+    });
+    f.qualified=drift.evalQual.qualifiers.map(function(q){
+      var entry={teamId:q.teamId,sourceZoneId:q.sourceZoneId,position:q.position,carriedStats:emptyCarriedStats()};
+      if(q.sourceCode)entry.sourceCode=q.sourceCode;
+      return entry;
+    });
+    teams(c.id).forEach(function(t){
+      if(nextIds.indexOf(t.id)>=0){t.status=STATUS.QUALIFIED;t.stage=STAGES.ZONE_FINAL;}
+      else if(t.status===STATUS.QUALIFIED){t.status=STATUS.ELIMINATED;}
+    });
+    state.matchResults.forEach(function(r){
+      if(r.categoryId!==c.id||r.stage!==STAGES.ZONE_FINAL)return;
+      var z=zoneById(c,r.zoneId);
+      if(!z||secondZones.indexOf(z)<0)return;
+      var pool=(z.code&&byCode[z.code])||nextIds;
+      var inside=pool.indexOf(r.winnerId)>=0&&pool.indexOf(r.loserId)>=0;
+      if(!inside&&!r.archived)r.archived=true;
+      else if(inside&&r.archived)delete r.archived;
+    });
+    loaderDraft=null;
+    saveState();
+    return true;
+  }
 
   // Cruces Finales (Día 3) para +50, +60 y +68
   function playoffMatches(categoryId){
@@ -1095,16 +1142,22 @@
     var readyPO=Boolean(e1.ready&&e2.ready);
     var r1=readyPO?e1.ranking.rows:[],r2=readyPO?e2.ranking.rows:[];
     var g1=function(i){return r1[i]?r1[i].team:null;},g2=function(i){return r2[i]?r2[i].team:null;};
-    var s1=makePlayoffSlot(c,{id:'semi-1',label:'Semifinal 1',group:'Semifinales',teamASource:'1° Zona 1',teamBSource:'2° Zona 2',teamA:g1(0),teamB:g2(1)});
-    var s2=makePlayoffSlot(c,{id:'semi-2',label:'Semifinal 2',group:'Semifinales',teamASource:'1° Zona 2',teamBSource:'2° Zona 1',teamA:g2(0),teamB:g1(1)});
-    var finP=makePlayoffSlot(c,{id:'final',label:'Final (1° y 2° Puesto)',group:'Finales',teamASource:'Ganador Semi 1',teamBSource:'Ganador Semi 2',teamA:s1.winner,teamB:s2.winner});
-    var thirdP=makePlayoffSlot(c,{id:'third-place',label:'3° y 4° Puesto',group:'Finales',teamASource:'Perdedor Semi 1',teamBSource:'Perdedor Semi 2',teamA:s1.loser,teamB:s2.loser});
-    var fifthP=makePlayoffSlot(c,{id:'fifth-place',label:'5° y 6° Puesto',group:'Reclasificación',teamASource:'3° Zona 1',teamBSource:'3° Zona 2',teamA:g1(2),teamB:g2(2)});
-    var slots=[s1,s2,finP,thirdP,fifthP],placementZones=[];
+    var slots=[],placementZones=[];
     if(isTorneo50(c)){
-      slots.push(makePlayoffSlot(c,{id:'seventh-place',label:'7° y 8° Puesto',group:'Reclasificación',teamASource:'4° Zona 1',teamBSource:'4° Zona 2',teamA:g1(3),teamB:g2(3)}));
+      var s1=makePlayoffSlot(c,{id:'semi-1',label:'Semifinal 1',group:'Semifinales',teamASource:'1° Zona 1',teamBSource:'2° Zona 2',teamA:g1(0),teamB:g2(1)});
+      var s2=makePlayoffSlot(c,{id:'semi-2',label:'Semifinal 2',group:'Semifinales',teamASource:'1° Zona 2',teamBSource:'2° Zona 1',teamA:g2(0),teamB:g1(1)});
+      var finP=makePlayoffSlot(c,{id:'final',label:'Final (1° y 2° Puesto)',group:'Finales',teamASource:'Ganador Semi 1',teamBSource:'Ganador Semi 2',teamA:s1.winner,teamB:s2.winner});
+      var thirdP=makePlayoffSlot(c,{id:'third-place',label:'3° y 4° Puesto',group:'Finales',teamASource:'Perdedor Semi 1',teamBSource:'Perdedor Semi 2',teamA:s1.loser,teamB:s2.loser});
+      var fifthP=makePlayoffSlot(c,{id:'fifth-place',label:'5° y 6° Puesto',group:'Reclasificación',teamASource:'3° Zona 1',teamBSource:'3° Zona 2',teamA:g1(2),teamB:g2(2)});
+      var seventhP=makePlayoffSlot(c,{id:'seventh-place',label:'7° y 8° Puesto',group:'Reclasificación',teamASource:'4° Zona 1',teamBSource:'4° Zona 2',teamA:g1(3),teamB:g2(3)});
+      slots.push(s1,s2,finP,thirdP,fifthP,seventhP);
       placementZones.push({label:'Puestos 9° al 14° (Zona 3 · Ronda Estímulo)',offset:9,eval:evaluateSecondZone(c,zoneByCode(c,'3')),sliceStart:0,sliceEnd:6});
     }else if(isTorneo60(c)){
+      slots.push(
+        makePlayoffSlot(c,{id:'final',label:'Final (1° y 2° Puesto)',group:'Finales',teamASource:'1° Zona 1',teamBSource:'1° Zona 2',teamA:g1(0),teamB:g2(0)}),
+        makePlayoffSlot(c,{id:'third-place',label:'3° y 4° Puesto',group:'Finales',teamASource:'2° Zona 1',teamBSource:'2° Zona 2',teamA:g1(1),teamB:g2(1)}),
+        makePlayoffSlot(c,{id:'fifth-place',label:'5° y 6° Puesto',group:'Reclasificación',teamASource:'3° Zona 1',teamBSource:'3° Zona 2',teamA:g1(2),teamB:g2(2)})
+      );
       [{code:'3',offset:7,label:'Puestos 7° al 9° (Zona 3)'},{code:'4',offset:10,label:'Puestos 10° al 12° (Zona 4)'},{code:'5',offset:13,label:'Puestos 13° al 15° (Zona 5)'},{code:'6',offset:16,label:'Puestos 16° al 18° (Zona 6)'}].forEach(function(sp){
         placementZones.push({label:sp.label,offset:sp.offset,eval:evaluateSecondZone(c,zoneByCode(c,sp.code)),sliceStart:0,sliceEnd:3});
       });
@@ -1688,7 +1741,34 @@
           return'<div class="recent-item"><span class="pos">'+(idx+1)+'</span><span><b>'+esc(t.name)+'</b>'+originInfo+'</span>'+(canRemove?'<button class="link danger" data-action="remove-team-zone" data-team-id="'+t.id+'" data-zone-id="'+z.id+'">Quitar</button>':'')+'</div>';
         }).join(''):'<div class="zone-empty-hint">Todavía no hay equipos en esta zona. Escribí el nombre arriba para agregar el primero.</div>')+
       '</div>'+
+      (!isQual&&!single&&(isTorneo50(c)||isTorneo60(c))&&assigned.length>=2?renderSecondZoneMatchups(c,z,assigned):'')+
     '</article>';
+  }
+  function renderSecondZoneMatchups(c,z,assigned){
+    var f=zoneFlow(c),qByTeam={};
+    (f.qualified||[]).forEach(function(q){qByTeam[q.teamId]=q;});
+    var originLabel=function(tid){
+      var q=qByTeam[tid];
+      if(!q)return'';
+      var sz=zoneById(c,q.sourceZoneId);
+      return sz&&q.position?(q.position+'° '+sz.name):'';
+    };
+    var pairs=[];
+    for(var i=0;i<assigned.length;i+=1){
+      for(var j=i+1;j<assigned.length;j+=1){
+        pairs.push([assigned[i],assigned[j]]);
+      }
+    }
+    return'<div class="interzonal-list-wrap" style="margin-top:12px"><h3 style="font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin-bottom:8px">Partidos a jugar (Todos contra todos)</h3><div class="interzonal-match-list">'+
+      pairs.map(function(pair,idx){
+        var a=pair[0],b=pair[1],m=findExistingMatch(c,z.id,a.id,b.id);
+        var origA=originLabel(a.id),origB=originLabel(b.id);
+        var origText=(origA&&origB)?(origA+' vs '+origB):'';
+        var sets=m?matchSetsFor(m):[];
+        var statusText=m?(esc(teamById(m.winnerId).name)+' '+m.score.replace('-','–')+' '+esc(teamById(m.loserId).name)+(sets.length?' ('+sets.map(function(x){return x.a+'–'+x.b;}).join(', ')+')':'')):(origText?origText+' · Pendiente':'Pendiente');
+        return'<div class="recent-item"><span class="pos">'+(idx+1)+'</span><span><b>'+esc(a.name)+' vs '+esc(b.name)+'</b><small>'+esc(statusText)+'</small></span><div class="recent-actions">'+(m?'<button type="button" class="link" data-action="edit-match" data-id="'+m.id+'">Editar</button>':'<button type="button" class="secondary" data-action="load-zone-match" data-zone-id="'+z.id+'" data-team-a="'+a.id+'" data-team-b="'+b.id+'">Cargar</button>')+'</div></div>';
+      }).join('')+
+    '</div></div>';
   }
 
   function renderInterzonalSection(c){
@@ -1763,6 +1843,7 @@
     }
     var qualZones=qualifyingZonesOf(c),secondZones=secondStageZonesOf(c);
     var evalQual=c.currentStage===STAGES.GENERAL&&qualZones.length?evaluateZoneQualification(c):null;
+    var drift=c.currentStage!==STAGES.GENERAL?zoneDriftInfo(c):{applicable:false,changed:false};
     var preview=f.qualified.map(function(q){
       var t=teamById(q.teamId),z=zoneById(c,q.sourceZoneId);
       return t?'<div class="playoff-team"><strong>'+esc(t.name)+'</strong><span>'+esc((z?z.name:'Zona')+(q.position?' · '+q.position+'° puesto':''))+'</span></div>':'';
@@ -1778,6 +1859,7 @@
         '</div>'+
       '</section>'+
       (c.currentStage!==STAGES.GENERAL&&secondZones.length?
+        (drift.changed?'<section class="card zone-confirm" style="margin-bottom:16px"><div><p class="eyebrow">DESFASAJE DETECTADO EN FASE 1</p><h2>Actualizar armado de Segunda Fase</h2><p class="desc">Los resultados de Fase 1 cambiaron respecto al cierre anterior. Actualizá las zonas para reflejar las posiciones oficiales.</p></div><button class="primary" data-action="reconcile-zones">Actualizar Zonas de Segunda Fase</button></section>':'')+
         '<section class="card playoff-board" style="margin-bottom:16px"><p class="eyebrow">SEGUNDA FASE ACTIVA</p><h2>Zonas de Segunda Fase</h2><p class="desc" style="margin-bottom:12px">Equipos distribuidos desde la Fase de Grupos. Las zonas de Segunda Fase inician en cero (los puntajes iniciales se conservan en Fase 1).</p><div class="playoff-grid">'+preview+'</div></section>'+
         '<div class="zone-grid" style="margin-bottom:20px">'+secondZones.map(function(z){return zoneCard(c,z);}).join('')+'</div>'
       :'')+
@@ -1820,7 +1902,7 @@
         if(z.code==='A'||z.code==='C')return index===0?'Zona 1':(index===1?'Zona 2':'Zona '+(index+1));
         if(z.code==='B')return index===0?'Zona 2':(index===1?'Zona 1':'Zona '+(index+1));
       }else{
-        if(z.code==='1'||z.code==='2')return index<2?'Semifinales':'5° / 6°';
+        if(z.code==='1'||z.code==='2')return index===0?'Final (1° / 2°)':(index===1?'3° / 4°':'5° / 6°');
         if(z.code==='3')return(7+index)+'° Puesto';
         if(z.code==='4')return(10+index)+'° Puesto';
         if(z.code==='5')return(13+index)+'° Puesto';
@@ -2263,6 +2345,16 @@
       view='results';render();
       var firstInput=app.querySelector('[data-set-input="s1A"]');if(firstInput)firstInput.focus();
     };});
+    app.querySelectorAll('[data-action="load-zone-match"]').forEach(function(e){e.onclick=function(){
+      var c=category(),zId=e.getAttribute('data-zone-id'),tA=e.getAttribute('data-team-a'),tB=e.getAttribute('data-team-b');
+      loaderDraft=initLoaderDraft(c,zId);
+      if(loaderDraft){loaderDraft.teamAId=tA;loaderDraft.teamBId=tB;}
+      view='results';render();
+      var firstInput=app.querySelector('[data-set-input="s1A"]');if(firstInput)firstInput.focus();
+    };});
+    app.querySelectorAll('[data-action="reconcile-zones"]').forEach(function(e){e.onclick=function(){
+      run(function(){reconcileZones();},'Zonas de Segunda Fase actualizadas según la tabla final de Fase 1.');
+    };});
 
     app.querySelectorAll('[data-action="delete-match"]').forEach(function(e){e.onclick=function(){var matchId=e.getAttribute('data-id'),match=state.matchResults.filter(function(r){return r.id===matchId;})[0],warning=match&&match.stage===STAGES.GENERAL&&category().currentStage===STAGES.ZONE_FINAL?'Este resultado pertenece a la fase de grupos. ¿Continuar?':(match&&match.matchType===MATCH_TYPES.PLAYOFF&&(match.bracketId==='semi-1'||match.bracketId==='semi-2')?'Si eliminás una semifinal también se eliminarán Final / 3° y 4° puesto si ya estaban cargados. ¿Continuar?':'¿Deshacer y eliminar este resultado?');if(confirm(warning)){if(toastState&&toastState.matchId===matchId)toastState=null;if(loaderDraft&&loaderDraft.editMatchId===matchId)loaderDraft=initLoaderDraft(category(),match?match.zoneId:undefined);run(function(){deleteMatchResult(matchId);},'Resultado deshecho y tabla recalculada.');}};});
     app.querySelectorAll('[data-action="edit-match"]').forEach(function(e){e.onclick=function(){var c=category(),match=state.matchResults.filter(function(r){return r.id===e.getAttribute('data-id');})[0];if(!c||!match)return;var sets=matchSetsFor(match);var zId=match.matchType===MATCH_TYPES.INTERZONAL?INTERZONAL_LOADER_ID:(match.matchType===MATCH_TYPES.PLAYOFF?PLAYOFFS_LOADER_ID:(match.zoneId||''));loaderDraft={categoryId:c.id,editMatchId:match.id,zoneId:zId,interzonalSlot:match.interzonalSlot||null,bracketId:match.bracketId||'',teamAId:match.winnerId,teamBId:match.loserId,s1A:sets[0]?String(sets[0].a):'',s1B:sets[0]?String(sets[0].b):'',s2A:sets[1]?String(sets[1].a):'',s2B:sets[1]?String(sets[1].b):'',s3A:sets[2]?String(sets[2].a):'',s3B:sets[2]?String(sets[2].b):'',historyOpen:true};view='results';render();var firstInput=app.querySelector('[data-set-input="s1A"]');if(firstInput)firstInput.focus();};});
@@ -2334,7 +2426,7 @@
     createCategory:createCategory,deleteCategory:deleteCategory,preloadTeams68:preloadTeams68,
     createTeam:createTeam,createZone:createZone,renameZone:renameZone,deleteZone:deleteZone,assignTeamToZone:assignTeamToZone,removeTeamFromZone:removeTeamFromZone,
     interzonalStatus:function(){var c=category();return interzonalStatus(c);},setInterzonalPair:setInterzonalPair,clearInterzonalPair:clearInterzonalPair,
-    evaluateZoneQualification:evaluateZoneQualification,confirmZones:confirmZones,
+    evaluateZoneQualification:evaluateZoneQualification,confirmZones:confirmZones,zoneDriftInfo:function(){return zoneDriftInfo(category());},reconcileZones:reconcileZones,
     computePlayoffs:function(){return computePlayoffs(category());},computeFinalStandings:function(){return computeFinalStandings(category());},
     resolveTie:resolveTie,clearTieResolution:clearTieResolution,
     addResult:createScoreEntry,addScore:createScoreEntry,addTraditionalResult:createMatchResult,addMatchResult:createMatchResult,

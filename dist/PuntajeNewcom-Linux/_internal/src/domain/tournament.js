@@ -9,7 +9,7 @@
  *  - Torneo +60 (`torneo_60`, 18 equipos):
  *      Fase 1 (Viernes y Sábado): 3 zonas de 6 equipos (Zonas A, B y C).
  *      Fase 2 (Domingo mañana): Zona 1 (1°A,2°B,1°C), Zona 2 (2°A,1°B,2°C), Zona 3 (3°s → 7°–9°), Zona 4 (4°s → 10°–12°), Zona 5 (5°s → 13°–15°), Zona 6 (6°s → 16°–18°).
- *      Fase 3 (Domingo tarde): Semifinal 1 (1°Z1 vs 2°Z2), Semifinal 2 (1°Z2 vs 2°Z1), Final (1°/2°), 3°/4°, 5°/6° (3°Z1 vs 3°Z2).
+ *      Fase 3 (Domingo tarde): Final (1°Z1 vs 1°Z2), 3°/4° (2°Z1 vs 2°Z2), 5°/6° (3°Z1 vs 3°Z2).
  *  - Torneo +68 (`torneo_68`, 7 equipos):
  *      Fase 1 (Días 1 y 2): Zona Única (7 equipos, todos contra todos) → Tabla General 1°–7°.
  *      Fase 2 (Día 3): Semifinal 1 (1° vs 4°), Semifinal 2 (2° vs 3°), Gran Final (1°/2°), 3°/4°; puestos 5°–7° directos por tabla.
@@ -752,57 +752,56 @@
     const t1 = function (idx) { return r1[idx] ? r1[idx].team : null; };
     const t2 = function (idx) { return r2[idx] ? r2[idx].team : null; };
 
-    const semi1 = makePlayoffSlot(ctx, {
-      id: 'semi-1',
-      label: 'Semifinal 1',
-      group: 'Semifinales',
-      teamASource: '1° Zona 1',
-      teamBSource: '2° Zona 2',
-      teamA: t1(0),
-      teamB: t2(1)
-    });
-    const semi2 = makePlayoffSlot(ctx, {
-      id: 'semi-2',
-      label: 'Semifinal 2',
-      group: 'Semifinales',
-      teamASource: '1° Zona 2',
-      teamBSource: '2° Zona 1',
-      teamA: t2(0),
-      teamB: t1(1)
-    });
-    const finalSlot = makePlayoffSlot(ctx, {
-      id: 'final',
-      label: 'Final (1° y 2° Puesto)',
-      group: 'Finales',
-      teamASource: 'Ganador Semifinal 1',
-      teamBSource: 'Ganador Semifinal 2',
-      teamA: semi1.winner,
-      teamB: semi2.winner
-    });
-    const thirdSlot = makePlayoffSlot(ctx, {
-      id: 'third-place',
-      label: '3° y 4° Puesto',
-      group: 'Finales',
-      teamASource: 'Perdedor Semifinal 1',
-      teamBSource: 'Perdedor Semifinal 2',
-      teamA: semi1.loser,
-      teamB: semi2.loser
-    });
-    const fifthSlot = makePlayoffSlot(ctx, {
-      id: 'fifth-place',
-      label: '5° y 6° Puesto',
-      group: 'Reclasificación',
-      teamASource: '3° Zona 1',
-      teamBSource: '3° Zona 2',
-      teamA: t1(2),
-      teamB: t2(2)
-    });
-
-    const slots = [semi1, semi2, finalSlot, thirdSlot, fifthSlot];
+    const slots = [];
     const placementZones = [];
 
     if (isTorneo50(category)) {
-      slots.push(makePlayoffSlot(ctx, {
+      const semi1 = makePlayoffSlot(ctx, {
+        id: 'semi-1',
+        label: 'Semifinal 1',
+        group: 'Semifinales',
+        teamASource: '1° Zona 1',
+        teamBSource: '2° Zona 2',
+        teamA: t1(0),
+        teamB: t2(1)
+      });
+      const semi2 = makePlayoffSlot(ctx, {
+        id: 'semi-2',
+        label: 'Semifinal 2',
+        group: 'Semifinales',
+        teamASource: '1° Zona 2',
+        teamBSource: '2° Zona 1',
+        teamA: t2(0),
+        teamB: t1(1)
+      });
+      const finalSlot = makePlayoffSlot(ctx, {
+        id: 'final',
+        label: 'Final (1° y 2° Puesto)',
+        group: 'Finales',
+        teamASource: 'Ganador Semifinal 1',
+        teamBSource: 'Ganador Semifinal 2',
+        teamA: semi1.winner,
+        teamB: semi2.winner
+      });
+      const thirdSlot = makePlayoffSlot(ctx, {
+        id: 'third-place',
+        label: '3° y 4° Puesto',
+        group: 'Finales',
+        teamASource: 'Perdedor Semifinal 1',
+        teamBSource: 'Perdedor Semifinal 2',
+        teamA: semi1.loser,
+        teamB: semi2.loser
+      });
+      const fifthSlot = makePlayoffSlot(ctx, {
+        id: 'fifth-place',
+        label: '5° y 6° Puesto',
+        group: 'Reclasificación',
+        teamASource: '3° Zona 1',
+        teamBSource: '3° Zona 2',
+        teamA: t1(2),
+        teamB: t2(2)
+      });
+      const seventhSlot = makePlayoffSlot(ctx, {
         id: 'seventh-place',
         label: '7° y 8° Puesto',
         group: 'Reclasificación',
@@ -810,11 +809,41 @@
         teamBSource: '4° Zona 2',
         teamA: t1(3),
         teamB: t2(3)
-      }));
+      });
+      slots.push(semi1, semi2, finalSlot, thirdSlot, fifthSlot, seventhSlot);
       const z3 = zoneByCode(category, '3');
       const e3 = evaluateSecondStageZone(ctx, z3);
       placementZones.push({ label: 'Puestos 9° al 14° (Zona 3 · Ronda Estímulo)', offset: 9, eval: e3, sliceStart: 0, sliceEnd: 6 });
     } else if (isTorneo60(category)) {
+      slots.push(
+        makePlayoffSlot(ctx, {
+          id: 'final',
+          label: 'Final (1° y 2° Puesto)',
+          group: 'Finales',
+          teamASource: '1° Zona 1',
+          teamBSource: '1° Zona 2',
+          teamA: t1(0),
+          teamB: t2(0)
+        }),
+        makePlayoffSlot(ctx, {
+          id: 'third-place',
+          label: '3° y 4° Puesto',
+          group: 'Finales',
+          teamASource: '2° Zona 1',
+          teamBSource: '2° Zona 2',
+          teamA: t1(1),
+          teamB: t2(1)
+        }),
+        makePlayoffSlot(ctx, {
+          id: 'fifth-place',
+          label: '5° y 6° Puesto',
+          group: 'Reclasificación',
+          teamASource: '3° Zona 1',
+          teamBSource: '3° Zona 2',
+          teamA: t1(2),
+          teamB: t2(2)
+        })
+      );
       [
         { code: '3', offset: 7, label: 'Puestos 7° al 9° (Zona 3)' },
         { code: '4', offset: 10, label: 'Puestos 10° al 12° (Zona 4)' },

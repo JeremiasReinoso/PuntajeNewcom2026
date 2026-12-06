@@ -301,23 +301,31 @@ describe('5° Torneo Nacional «Águilas Doradas» — +50, +60 y +68', () => {
 
     const po = service.playoffs(cat.id);
     assert.equal(po.unlocked, true);
-    const s1 = po.slots.find((s) => s.id === 'semi-1');
-    const s2 = po.slots.find((s) => s.id === 'semi-2');
+    assert.equal(po.slots.length, 3, 'Categoría +60 define directo Final (1° Z1 vs 1° Z2), 3°/4° (2° Z1 vs 2° Z2) y 5°/6° (3° Z1 vs 3° Z2) sin semifinales');
+    const fin = po.slots.find((s) => s.id === 'final');
+    const third = po.slots.find((s) => s.id === 'third-place');
     const s5 = po.slots.find((s) => s.id === 'fifth-place');
-    service.createPlayoffMatchFromSets('semi-1', s1.teamA.id, 2, 0, SETS['2-0']);
-    service.createPlayoffMatchFromSets('semi-2', s2.teamB.id, 2, 0, SETS['2-0']);
-    service.createPlayoffMatchFromSets('fifth-place', s5.teamA.id, 2, 1, SETS['2-1']);
+    const z1Rows = service.standings(cat.id, 'ZONE_FINAL', zByCode('1').id);
+    const z2Rows = service.standings(cat.id, 'ZONE_FINAL', zByCode('2').id);
+    assert.equal(fin.teamA.id, z1Rows[0].team.id);
+    assert.equal(fin.teamB.id, z2Rows[0].team.id);
+    assert.equal(third.teamA.id, z1Rows[1].team.id);
+    assert.equal(third.teamB.id, z2Rows[1].team.id);
+    assert.equal(s5.teamA.id, z1Rows[2].team.id);
+    assert.equal(s5.teamB.id, z2Rows[2].team.id);
 
-    const po2 = service.playoffs(cat.id);
-    const fin = po2.slots.find((s) => s.id === 'final');
-    const third = po2.slots.find((s) => s.id === 'third-place');
     service.createPlayoffMatchFromSets('final', fin.teamB.id, 2, 1, SETS['2-1']);
     service.createPlayoffMatchFromSets('third-place', third.teamA.id, 2, 0, SETS['2-0']);
+    service.createPlayoffMatchFromSets('fifth-place', s5.teamA.id, 2, 1, SETS['2-1']);
 
     const finalTable = service.finalStandings(cat.id);
     assert.equal(finalTable.length, 18);
     assert.equal(finalTable[0].team.id, fin.teamB.id);
     assert.equal(finalTable[1].team.id, fin.teamA.id);
+    assert.equal(finalTable[2].team.id, third.teamA.id);
+    assert.equal(finalTable[3].team.id, third.teamB.id);
+    assert.equal(finalTable[4].team.id, s5.teamA.id);
+    assert.equal(finalTable[5].team.id, s5.teamB.id);
     assert.equal(finalTable[6].position, 7);
     assert.equal(finalTable[17].position, 18);
     assert.equal(service.playoffs(cat.id).allComplete, true);
@@ -492,5 +500,47 @@ describe('5° Torneo Nacional «Águilas Doradas» — +50, +60 y +68', () => {
     assert.equal(zAAppRows.find((r) => r.team.id === a[0].id).resultCount, 3);
     handlers.views.zones();
     assert.match(appNode.innerHTML, /inician en cero/);
+    assert.match(appNode.innerHTML, /Partidos a jugar \(Todos contra todos\)/);
+
+    // 3. Verificar Categoría +60 en app.js: sin semifinales (Final 1°Z1 vs 1°Z2, 3°/4° 2°Z1 vs 2°Z2, 5°/6° 3°Z1 vs 3°Z2) y reconciliación
+    const cat60 = api.createCategory('Categoría +60', 'torneo_60');
+    const [z60A, z60B, z60C] = cat60.zoneTournament.zones;
+    const t60A = ['60A1', '60A2', '60A3', '60A4', '60A5', '60A6'].map((n) => api.createTeam(n, z60A.id));
+    const t60B = ['60B1', '60B2', '60B3', '60B4', '60B5', '60B6'].map((n) => api.createTeam(n, z60B.id));
+    const t60C = ['60C1', '60C2', '60C3', '60C4', '60C5', '60C6'].map((n) => api.createTeam(n, z60C.id));
+    [ [t60A, z60A], [t60B, z60B], [t60C, z60C] ].forEach(([list, z]) => {
+      for (let i = 0; i < list.length; i += 1) {
+        for (let j = i + 1; j < list.length; j += 1) {
+          api.addMatchFromSets(list[i].id, 2, list[j].id, 0, SETS['2-0'], z.id);
+        }
+      }
+    });
+    api.confirmZones();
+    const cat60St = api.getState().categories.find((cat) => cat.id === cat60.id);
+    const z60_1 = cat60St.zoneTournament.zones.find((z) => z.code === '1');
+    const z60_2 = cat60St.zoneTournament.zones.find((z) => z.code === '2');
+    assert.deepEqual([...z60_1.teamIds], [t60A[0].id, t60B[1].id, t60C[0].id]);
+    assert.deepEqual([...z60_2.teamIds], [t60A[1].id, t60B[0].id, t60C[1].id]);
+    [1, 2, 3, 4, 5, 6].forEach((code) => {
+      const z = cat60St.zoneTournament.zones.find((item) => item.code === String(code));
+      const ids = z.teamIds;
+      for (let i = 0; i < ids.length; i += 1) {
+        for (let j = i + 1; j < ids.length; j += 1) {
+          api.addMatchFromSets(ids[i], 2, ids[j], 0, SETS['2-0'], z.id);
+        }
+      }
+    });
+    const po60 = api.computePlayoffs();
+    assert.equal(po60.unlocked, true);
+    assert.equal(po60.slots.length, 3);
+    assert.equal(po60.slots[0].id, 'final');
+    assert.equal(po60.slots[0].teamASource, '1° Zona 1');
+    assert.equal(po60.slots[0].teamBSource, '1° Zona 2');
+    assert.equal(po60.slots[1].id, 'third-place');
+    assert.equal(po60.slots[1].teamASource, '2° Zona 1');
+    assert.equal(po60.slots[1].teamBSource, '2° Zona 2');
+    assert.equal(po60.slots[2].id, 'fifth-place');
+    assert.equal(po60.slots[2].teamASource, '3° Zona 1');
+    assert.equal(po60.slots[2].teamBSource, '3° Zona 2');
   });
 });
